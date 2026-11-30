@@ -16,6 +16,16 @@ RSpec.describe Pidfd do
         expect(described_class.supported?).to be(true)
       end
     end
+
+    it "does not leave probe fds open until GC", :requires_linux do
+      GC.disable
+      before = Dir.children("/proc/self/fd").size
+      50.times { described_class.supported? }
+
+      expect(Dir.children("/proc/self/fd").size).to eq(before)
+    ensure
+      GC.enable
+    end
   end
 
   context "when on unsupported platform", if: RUBY_DESCRIPTION.include?("darwin") do
