@@ -63,11 +63,23 @@ class Pidfd
       # There are some OSes like BSD that will have C lib for FFI bindings but will not support
       # the needed syscalls. In such cases, we can just try and fail, which will indicate it
       # won't work. The same applies to using new glibc on an old kernel.
-      new(::Process.pid)
+      probe_pidfd
 
       true
     rescue Errors::PidfdOpenFailedError
       false
+    end
+
+    private
+
+    # Opens a pidfd for the current process and closes it at once, so it does not wait for GC
+    # @raise [Errors::PidfdOpenFailedError] when the pidfd cannot be opened
+    def probe_pidfd
+      pidfd = fdpid_open(pidfd_open_syscall, ::Process.pid, 0)
+
+      raise Errors::PidfdOpenFailedError, pidfd if pidfd == -1
+
+      IO.new(pidfd).close
     end
   end
 
