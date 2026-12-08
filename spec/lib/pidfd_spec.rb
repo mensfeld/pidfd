@@ -167,7 +167,29 @@ RSpec.describe Pidfd do
     end
 
     context "when we could not open a pid" do
-      it { expect { described_class.new(0) }.to raise_error(Pidfd::Errors::PidfdOpenFailedError) }
+      it "names the cause when the pid is invalid" do
+        expect { described_class.new(0) }
+          .to raise_error(Pidfd::Errors::PidfdOpenFailedError, Errno::EINVAL.new.message)
+      end
+
+      it "names the cause when the process does not exist" do
+        expect { described_class.new(999_999_999) }
+          .to raise_error(Pidfd::Errors::PidfdOpenFailedError, Errno::ESRCH.new.message)
+      end
+    end
+
+    context "when we could not send a signal" do
+      subject(:pidfd) { described_class.new(fork { sleep(60) }) }
+
+      it "names the cause" do
+        pidfd
+        described_class.pidfd_signal_syscall = -1
+
+        expect { pidfd.signal("TERM") }
+          .to raise_error(Pidfd::Errors::PidfdSignalFailedError, Errno::ENOSYS.new.message)
+      ensure
+        described_class.pidfd_signal_syscall = described_class::DEFAULT_PIDFD_SIGNAL_SYSCALL
+      end
     end
   end
 end
