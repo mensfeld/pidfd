@@ -187,14 +187,14 @@ Pidfd.pidfd_signal_syscall = 424
 begin
   pidfd = Pidfd.new(pid)
 rescue Pidfd::Errors::PidfdOpenFailedError => e
-  # Process doesn't exist or permission denied
+  # The message is the system error text, e.g. "No such process" when the process does not exist
   puts "Could not open pidfd: #{e.message}"
 end
 
 begin
   pidfd.signal('TERM')
 rescue Pidfd::Errors::PidfdSignalFailedError => e
-  # Signal delivery failed
+  # The message is the system error text of the failed call
   puts "Could not send signal: #{e.message}"
 end
 ```

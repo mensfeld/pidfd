@@ -158,7 +158,7 @@ class Pidfd
 
       return true if result.zero?
 
-      raise Errors::PidfdSignalFailedError, result
+      raise Errors::PidfdSignalFailedError, SystemCallError.new(FFI.errno).message
     end
   end
 
@@ -176,7 +176,7 @@ class Pidfd
 
     return pidfd if pidfd != -1
 
-    raise Errors::PidfdOpenFailedError, pidfd
+    raise Errors::PidfdOpenFailedError, SystemCallError.new(FFI.errno).message
   end
 end
 
