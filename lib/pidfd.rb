@@ -140,7 +140,8 @@ class Pidfd
   # @param sig_name [String] signal name from Signal.list without the SIG prefix, e.g. "TERM"
   # @return [Boolean] true if the signal was sent, false if the process is dead: it exited, was
   #   already reaped or this pidfd was cleaned up
-  # @raise [KeyError] when sig_name is not a key in Signal.list (e.g. "SIGTERM", :TERM or 15)
+  # @raise [KeyError] when the process is alive and sig_name is not a key in Signal.list (e.g.
+  #   "SIGTERM", :TERM or 15); a dead or cleaned pidfd returns false before the name is read
   # @raise [Errors::PidfdSignalFailedError] when the signal cannot be sent for another reason
   # @note It will not send signals to dead processes
   # @api public

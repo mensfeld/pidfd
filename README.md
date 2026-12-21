@@ -207,6 +207,7 @@ rescue Pidfd::Errors::PidfdSignalFailedError => e
 end
 
 begin
+  # KeyError comes only while the process is alive: a dead or cleaned pidfd returns false first
   pidfd.signal('SIGTERM')
 rescue KeyError
   # The signal name must be a Signal.list key without the SIG prefix, e.g. 'TERM'
