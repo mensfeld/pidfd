@@ -137,9 +137,11 @@ class Pidfd
   end
 
   # Sends given signal to the process using its pidfd
-  # @param sig_name [String] signal name
-  # @return [Boolean] true if signal was sent, otherwise false or error raised. `false`
-  #   returned when we attempt to send a signal to a dead process
+  # @param sig_name [String] signal name from Signal.list without the SIG prefix, e.g. "TERM"
+  # @return [Boolean] true if the signal was sent, false if the process is dead: it exited, was
+  #   already reaped or this pidfd was cleaned up
+  # @raise [KeyError] when sig_name is not a key in Signal.list (e.g. "SIGTERM", :TERM or 15)
+  # @raise [Errors::PidfdSignalFailedError] when the signal cannot be sent for another reason
   # @note It will not send signals to dead processes
   # @api public
   def signal(sig_name)
@@ -158,7 +160,12 @@ class Pidfd
 
       return true if result.zero?
 
-      raise Errors::PidfdSignalFailedError, SystemCallError.new(FFI.errno).message
+      errno = FFI.errno
+
+      # The process can exit and be reaped between the alive? check and this call
+      return false if errno == Errno::ESRCH::Errno
+
+      raise Errors::PidfdSignalFailedError, SystemCallError.new(errno).message
     end
   end
 

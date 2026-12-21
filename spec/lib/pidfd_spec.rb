@@ -137,6 +137,13 @@ RSpec.describe Pidfd do
         expect(Timeout.timeout(5) { reaped.cleanup }).to be(true)
         expect(reaped.alive?).to be(false)
       end
+
+      it "returns false when the process is reaped after the alive check" do
+        # Fake being alive to simulate a race condition
+        allow(IO).to receive(:select).and_return(nil)
+
+        expect(reaped.signal("TERM")).to be(false)
+      end
     end
 
     context "when we try to clean an already cleaned fork" do
