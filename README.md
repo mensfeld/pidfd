@@ -23,7 +23,7 @@ Pidfds provide a **stable reference** to a process that remains valid even if th
 
 - **Race-free signal delivery** - Signals always go to the intended process
 - **Reliable process monitoring** - Know definitively when a process exits
-- **Thread-safe operations** - No TOCTTOU races
+- **Thread-safe operations** - `alive?`, `signal` and `cleanup` of one `Pidfd` do not interleave
 - **Pollable file descriptors** - The kernel marks a pidfd readable when its process exits
 
 ## When to Use This Gem
@@ -112,8 +112,11 @@ Process.kill('TERM', pid) # Might hit wrong process if PID was reused!
 
 # Pidfd approach (SAFE)
 pidfd = Pidfd.new(pid)
-pidfd.signal('TERM') # Guaranteed to hit the right process or fail safely
+pidfd.signal('TERM') # Guaranteed to hit the right process, false when it is dead
 ```
+
+`signal` returns `false` when the process is dead, also when it exits and is reaped between the
+liveness check and the send. It never sends a signal to another process that got the same pid.
 
 ### Waiting for a Process to Exit
 
@@ -191,11 +194,24 @@ rescue Pidfd::Errors::PidfdOpenFailedError => e
   puts "Could not open pidfd: #{e.message}"
 end
 
+# #signal returns false when the process is dead, also when it exits and is reaped between the
+# liveness check and the send
+sent = pidfd.signal('TERM') # => true if sent, false if the process is dead
+
 begin
   pidfd.signal('TERM')
 rescue Pidfd::Errors::PidfdSignalFailedError => e
+  # Raised when the send fails for a reason other than the process being dead.
   # The message is the system error text of the failed call
   puts "Could not send signal: #{e.message}"
+end
+
+begin
+  # KeyError comes only while the process is alive: a dead or cleaned pidfd returns false first
+  pidfd.signal('SIGTERM')
+rescue KeyError
+  # The signal name must be a Signal.list key without the SIG prefix, e.g. 'TERM'
+  puts "Unknown signal name"
 end
 ```
 
