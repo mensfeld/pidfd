@@ -87,11 +87,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # Bundler 2.7.2 from Gemfile.lock crashes on Ruby 4.1
-      - name: Remove Gemfile.lock for Ruby 4.1
-        if: startsWith(matrix.ruby, '4.1')
-        run: rm -f Gemfile.lock
-
       - name: Set up Ruby
         uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
