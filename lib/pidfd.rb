@@ -91,6 +91,8 @@ class Pidfd
   # @api public
   def initialize(pid)
     @mutex = Mutex.new
+    # Always taken before @mutex
+    @cleanup_mutex = Mutex.new
 
     @pid = pid
     @pidfd = open_pidfd(pid)
@@ -102,7 +104,9 @@ class Pidfd
   def alive?
     @pidfd_select ||= [@pidfd_io]
 
-    if @mutex.owned?
+    # A trap handler that interrupts #cleanup runs on its thread and cannot lock a mutex. Only
+    # #cleanup closes the pidfd, so owning its mutex is enough to use the pidfd
+    if @mutex.owned? || @cleanup_mutex.owned?
       return false if @cleaned
 
       IO.select(@pidfd_select, nil, nil, 0).nil?
@@ -117,9 +121,13 @@ class Pidfd
 
   # Cleans the zombie process
   # @note This should run **only** on processes that exited, otherwise will wait
+  # @note While it waits, other threads can call {#alive?} and {#signal}, but another {#cleanup}
+  #   waits for this one to finish
   # @api public
   def cleanup
-    @mutex.synchronize do
+    # Held during the wait instead of @mutex, so the pidfd number cannot be closed and reused by
+    # a concurrent cleanup before waitid is retried
+    @cleanup_mutex.synchronize do
       return if @cleaned
 
       # A signal handled while we wait interrupts waitid with EINTR before the process is reaped
@@ -128,11 +136,13 @@ class Pidfd
         break unless FFI.errno == Errno::EINTR::Errno
       end
 
-      @pidfd_io.close
-      @pidfd_select = nil
-      @pidfd_io = nil
-      @pidfd = nil
-      @cleaned = true
+      @mutex.synchronize do
+        @pidfd_io.close
+        @pidfd_select = nil
+        @pidfd_io = nil
+        @pidfd = nil
+        @cleaned = true
+      end
     end
   end
 
