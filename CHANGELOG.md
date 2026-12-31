@@ -6,6 +6,7 @@
 - [Fix] `Pidfd.supported?` closes its probe pidfd at once instead of leaving it open until GC.
 - [Fix] `Pidfd::Errors::PidfdOpenFailedError` (from `Pidfd.new`) and `Pidfd::Errors::PidfdSignalFailedError` (from `#signal`) carry the system error text (e.g. "No such process") as their message instead of `-1`.
 - [Fix] `#signal` returns `false` instead of raising `Pidfd::Errors::PidfdSignalFailedError` when the process exits and is reaped by someone else (its parent, `Process.wait` or `Process.detach`) right before the signal is sent.
+- [Fix] `#alive?` and `#signal` no longer wait until the process exits when another thread is in `#cleanup` on the same `Pidfd`. `#alive?` returns `true` and `#signal` sends the signal while the process is alive.
 
 ## 1.0.1 (2026-11-02)
 - [Breaking] Drop support for Ruby 3.2 (EOL March 2026). Minimum required Ruby is now 3.3.

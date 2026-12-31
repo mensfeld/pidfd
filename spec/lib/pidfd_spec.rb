@@ -101,6 +101,45 @@ RSpec.describe Pidfd do
         expect(ticks.each_cons(2).map { |a, b| b - a }.max).to be < 0.5
       end
 
+      context "when another thread waits in cleanup" do
+        let!(:cleaner) { Thread.new { pidfd.cleanup } }
+
+        before { Thread.pass until cleaner.stop? }
+
+        after { cleaner.join }
+
+        it "reports the fork as alive without waiting for its exit" do
+          expect(pidfd.alive?).to be(true)
+          expect(cleaner).to be_alive
+        end
+
+        it "sends a signal that ends the wait" do
+          expect(pidfd.signal("KILL")).to be(true)
+          expect(cleaner.value).to be(true)
+          expect(pidfd.alive?).to be(false)
+          expect(pidfd.signal("KILL")).to be(false)
+        end
+
+        it "returns nil from a second cleanup once the fork is reaped" do
+          expect(pidfd.cleanup).to be_nil
+          expect(cleaner.value).to be(true)
+          expect { Process.waitpid(pid, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
+        end
+      end
+
+      it "does not close the pidfd while another thread checks it" do
+        cleaner = nil
+        allow(IO).to receive(:select).and_wrap_original do |original, *args|
+          Process.kill("KILL", pid)
+          cleaner = Thread.new { pidfd.cleanup }
+          cleaner.join(0.3)
+          original.call(*args)
+        end
+
+        expect(pidfd.alive?).to be(false)
+        expect(cleaner.value).to be(true)
+      end
+
       context "when a trapped signal arrives during the wait" do
         let(:previous_handler) { trap("CHLD") { nil } }
 
@@ -116,6 +155,18 @@ RSpec.describe Pidfd do
 
           expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at).to be >= 0.9
           expect { Process.waitpid(pid, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
+        ensure
+          Process.wait(other)
+        end
+
+        it "can check the fork from the signal handler" do
+          checks = []
+          trap("CHLD") { checks << pidfd.alive? }
+          other = fork { sleep(0.2) }
+
+          pidfd.cleanup
+
+          expect(checks.first).to be(true)
         ensure
           Process.wait(other)
         end
