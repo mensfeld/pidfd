@@ -91,18 +91,23 @@ class Pidfd
   # @api public
   def initialize(pid)
     @mutex = Mutex.new
+    # Always taken before @mutex
+    @cleanup_mutex = Mutex.new
 
     @pid = pid
     @pidfd = open_pidfd(pid)
     @pidfd_io = IO.new(@pidfd)
   end
 
-  # @return [Boolean] true if given process is alive, false if no longer
+  # @return [Boolean] true if given process is alive, false if no longer. After {#cleanup} always
+  #   false: it means that the pidfd is closed, not that the process exited
   # @api public
   def alive?
     @pidfd_select ||= [@pidfd_io]
 
-    if @mutex.owned?
+    # A trap handler that interrupts #cleanup runs on its thread and cannot lock a mutex. Only
+    # #cleanup closes the pidfd, so owning its mutex is enough to use the pidfd
+    if @mutex.owned? || @cleanup_mutex.owned?
       return false if @cleaned
 
       IO.select(@pidfd_select, nil, nil, 0).nil?
@@ -116,10 +121,18 @@ class Pidfd
   end
 
   # Cleans the zombie process
-  # @note This should run **only** on processes that exited, otherwise will wait
+  # @return [true, nil] true if this call closed the pidfd, also when it reaped nothing; nil if
+  #   the pidfd was already cleaned up
+  # @note This should run **only** on processes that exited. It waits for a live child of the
+  #   calling process to exit. When the process is not its child (e.g. in a fork of the parent) or
+  #   was already reaped, it reaps nothing, closes the pidfd and returns at once
+  # @note While it waits, other threads can call {#alive?} and {#signal}, but another {#cleanup}
+  #   waits for this one to finish
   # @api public
   def cleanup
-    @mutex.synchronize do
+    # Held during the wait instead of @mutex, so the pidfd number cannot be closed and reused by
+    # a concurrent cleanup before waitid is retried
+    @cleanup_mutex.synchronize do
       return if @cleaned
 
       # A signal handled while we wait interrupts waitid with EINTR before the process is reaped
@@ -128,18 +141,21 @@ class Pidfd
         break unless FFI.errno == Errno::EINTR::Errno
       end
 
-      @pidfd_io.close
-      @pidfd_select = nil
-      @pidfd_io = nil
-      @pidfd = nil
-      @cleaned = true
+      @mutex.synchronize do
+        @pidfd_io.close
+        @pidfd_select = nil
+        @pidfd_io = nil
+        @pidfd = nil
+        @cleaned = true
+      end
     end
   end
 
   # Sends given signal to the process using its pidfd
   # @param sig_name [String] signal name from Signal.list without the SIG prefix, e.g. "TERM"
-  # @return [Boolean] true if the signal was sent, false if the process is dead: it exited, was
-  #   already reaped or this pidfd was cleaned up
+  # @return [Boolean] true if the signal was sent, false if the process is dead (it exited or was
+  #   already reaped). After {#cleanup} always false: it means that the pidfd is closed, not that
+  #   the process exited
   # @raise [KeyError] when the process is alive and sig_name is not a key in Signal.list (e.g.
   #   "SIGTERM", :TERM or 15); a dead or cleaned pidfd returns false before the name is read
   # @raise [Errors::PidfdSignalFailedError] when the signal cannot be sent for another reason

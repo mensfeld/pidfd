@@ -23,7 +23,7 @@ Pidfds provide a **stable reference** to a process that remains valid even if th
 
 - **Race-free signal delivery** - Signals always go to the intended process
 - **Reliable process monitoring** - Know definitively when a process exits
-- **Thread-safe operations** - `alive?`, `signal` and `cleanup` of one `Pidfd` do not interleave
+- **Thread-safe operations** - Threads can share one `Pidfd`: `alive?` and `signal` do not wait for a `cleanup` that waits for the process to exit
 - **Pollable file descriptors** - The kernel marks a pidfd readable when its process exits
 
 ## When to Use This Gem
