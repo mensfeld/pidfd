@@ -81,9 +81,6 @@ jobs:
           - true
           - false
         include:
-          - os: ubuntu-latest
-            ruby: '4.0'
-            coverage: 'true'
           - os: macos-latest
             ruby: '3.4'
             force_ruby_platform: true
@@ -100,8 +97,6 @@ jobs:
           bundler: 'latest'
 
       - name: Run all specs
-        env:
-          GITHUB_COVERAGE: ${{matrix.coverage}}
         run: bundle exec rspec
 
   lostconf:
